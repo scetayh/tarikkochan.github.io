@@ -358,5 +358,15 @@
         "author": "",
         "enabled": false,
         "desc": "2026年8月30日部署失败"
+    },
+    {
+        "title": "アルテックスの風",
+        "subtitle": "ARTEX Wind",
+        "domain": "artex.tarikkochan.top",
+        "album": "",
+        "index": "",
+        "author": "",
+        "enabled": false,
+        "desc": "2026年12月4日"
     }
 ]
