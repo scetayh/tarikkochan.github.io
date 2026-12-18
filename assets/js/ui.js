@@ -7,11 +7,14 @@ import {
     getItemEnabled,
     getStableTrackIndex,
     getAlbumLocalSortValue,
-    getAlbumValue
+    getAlbumValue,
+    getSearchTokens,
+    normalizeString
 } from './sort.js';
 import { persistState, syncStateToUrl } from './state.js';
 
 let lastVisibleData = [];
+let selectedIndex = -1;
 
 function getBadges(item, isEnabled) {
     const badges = [];
@@ -70,6 +73,63 @@ function isCurrentHost(domain) {
 
 function getHref(domain) {
     return /^https?:\/\//i.test(domain) ? domain : `https://${domain}`;
+}
+
+function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getHighlightTokens(query) {
+    return [...new Set(
+        String(query ?? '')
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+    )].sort((a, b) => b.length - a.length);
+}
+
+function appendHighlightedText(parent, text, query) {
+    const source = String(text ?? '');
+    const tokens = getHighlightTokens(query);
+
+    if (!source || tokens.length === 0) {
+        parent.appendChild(document.createTextNode(source));
+        return;
+    }
+
+    const pattern = new RegExp(tokens.map(escapeRegExp).join('|'), 'gi');
+    let lastIndex = 0;
+    let match;
+
+    while ((match = pattern.exec(source)) !== null) {
+        if (match[0].length === 0) {
+            pattern.lastIndex += 1;
+            continue;
+        }
+        if (match.index > lastIndex) {
+            parent.appendChild(document.createTextNode(source.slice(lastIndex, match.index)));
+        }
+        const mark = document.createElement('mark');
+        mark.className = 'search-mark';
+        mark.textContent = match[0];
+        parent.appendChild(mark);
+        lastIndex = match.index + match[0].length;
+    }
+
+    if (lastIndex < source.length) {
+        parent.appendChild(document.createTextNode(source.slice(lastIndex)));
+    }
+}
+
+function selectResult(index) {
+    const items = [...document.querySelectorAll('#domainList .domain-item')];
+    if (items.length === 0) return;
+
+    selectedIndex = ((index % items.length) + items.length) % items.length;
+    items.forEach((item, i) => {
+        item.classList.toggle('is-selected', i === selectedIndex);
+    });
+    items[selectedIndex].scrollIntoView({ block: 'nearest', behavior: 'auto' });
 }
 
 export function updateToolbarState() {
@@ -180,13 +240,51 @@ export function bindToolbarControls() {
     }
 
     document.addEventListener('keydown', event => {
-        if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
         const target = event.target;
         const isTyping = target instanceof HTMLElement &&
             (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
-        if (isTyping || !searchInput) return;
-        event.preventDefault();
-        searchInput.focus();
+        const isSearchFocused = target === searchInput;
+
+        if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            if (isTyping || !searchInput) return;
+            event.preventDefault();
+            searchInput.focus();
+            return;
+        }
+
+        if (event.key === 'Escape') {
+            if (!isSearchFocused && !domainState.query) return;
+            event.preventDefault();
+            hideDescTooltip();
+            if (domainState.query || (searchInput && searchInput.value)) {
+                domainState.query = '';
+                if (searchInput) searchInput.value = '';
+                syncStateToUrl();
+                renderDomainList();
+            }
+            return;
+        }
+
+        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && isSearchFocused) {
+            const items = document.querySelectorAll('#domainList .domain-item');
+            if (items.length === 0) return;
+            event.preventDefault();
+            if (event.key === 'ArrowDown') {
+                selectResult(selectedIndex + 1);
+            } else {
+                selectResult(selectedIndex <= 0 ? items.length - 1 : selectedIndex - 1);
+            }
+            return;
+        }
+
+        if (event.key === 'Enter' && isSearchFocused && selectedIndex >= 0) {
+            const selected = document.querySelectorAll('#domainList .domain-item')[selectedIndex];
+            const link = selected?.querySelector('a.domain-link');
+            if (link) {
+                event.preventDefault();
+                link.click();
+            }
+        }
     });
 
     window.addEventListener('scroll', hideDescTooltip, true);
@@ -225,6 +323,8 @@ export function buildDomainItem(item, index, isAlbumGroupMode = false) {
         li.classList.add('domain-item-disabled');
     }
 
+    const query = domainState.query;
+
     const link = document.createElement(isEnabled ? 'a' : 'div');
     link.className = 'domain-link';
     if (isEnabled) {
@@ -248,19 +348,18 @@ export function buildDomainItem(item, index, isAlbumGroupMode = false) {
         nameSpan.appendChild(trackIndex);
     }
 
-    const titleText = document.createTextNode(item.title || item.domain.toUpperCase());
-    nameSpan.appendChild(titleText);
+    appendHighlightedText(nameSpan, item.title || item.domain.toUpperCase(), query);
 
     if (item.title && item.subtitle) {
         const subtitleSpan = document.createElement('span');
         subtitleSpan.className = 'domain-subname';
-        subtitleSpan.textContent = `　〜 ${item.subtitle}`;
+        appendHighlightedText(subtitleSpan, `　〜 ${item.subtitle}`, query);
         nameSpan.appendChild(subtitleSpan);
     }
 
     const urlSpan = document.createElement('span');
     urlSpan.className = 'domain-url';
-    urlSpan.textContent = item.domain || '';
+    appendHighlightedText(urlSpan, item.domain || '', query);
     if (isEnabled) {
         const arrow = document.createElement('span');
         arrow.className = 'domain-external';
@@ -285,18 +384,86 @@ export function buildDomainItem(item, index, isAlbumGroupMode = false) {
     if (!isAlbumGroupMode) {
         const albumIndex = document.createElement('div');
         albumIndex.className = 'domain-album-index';
-        albumIndex.textContent = `${item.author || ''}『${getAlbumValue(item)}』 ${createAlbumIndexText(item, index)}`;
+        const albumText = `${item.author || ''}『${getAlbumValue(item)}』 ${createAlbumIndexText(item, index)}`;
+        appendHighlightedText(albumIndex, albumText, query);
         meta.appendChild(albumIndex);
+    }
+
+    const searchTokens = getSearchTokens(query);
+    if (searchTokens.length > 0 && Array.isArray(item.aliases)) {
+        const matchedAliases = item.aliases.filter(alias => {
+            const normalizedAlias = normalizeString(alias);
+            return searchTokens.some(token => normalizedAlias.includes(token));
+        });
+
+        if (matchedAliases.length > 0) {
+            const aliasEl = document.createElement('div');
+            aliasEl.className = 'domain-alias';
+            aliasEl.appendChild(document.createTextNode('別名：'));
+            matchedAliases.forEach((alias, aliasIndex) => {
+                if (aliasIndex > 0) aliasEl.append(' / ');
+                appendHighlightedText(aliasEl, alias, query);
+            });
+            meta.appendChild(aliasEl);
+        }
+    }
+
+    let descToggle = null;
+    let descPanel = null;
+
+    if (item.desc) {
+        const panelId = `descPanel-${item.originalIndex ?? index}`;
+        descToggle = document.createElement('button');
+        descToggle.type = 'button';
+        descToggle.className = 'desc-toggle';
+        descToggle.setAttribute('aria-expanded', 'false');
+        descToggle.setAttribute('aria-label', '顯示備註');
+        descToggle.title = '顯示備註';
+        descToggle.setAttribute('aria-controls', panelId);
+
+        const icon = document.createElement('span');
+        icon.className = 'desc-toggle-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = 'i';
+        descToggle.appendChild(icon);
+        meta.appendChild(descToggle);
+
+        descPanel = document.createElement('div');
+        descPanel.className = 'domain-desc-panel';
+        descPanel.id = panelId;
+        descPanel.textContent = item.desc;
+        descPanel.hidden = true;
+
+        descToggle.addEventListener('click', event => {
+            event.stopPropagation();
+            const expanded = descToggle.getAttribute('aria-expanded') === 'true';
+            const nextExpanded = !expanded;
+            descToggle.setAttribute('aria-expanded', String(nextExpanded));
+            descToggle.setAttribute('aria-label', nextExpanded ? '隱藏備註' : '顯示備註');
+            descToggle.title = nextExpanded ? '隱藏備註' : '顯示備註';
+            descPanel.hidden = !nextExpanded;
+            hideDescTooltip();
+        });
     }
 
     if (meta.childElementCount > 0) {
         li.appendChild(meta);
     }
 
+    if (descPanel) {
+        li.appendChild(descPanel);
+    }
+
     if (item.desc) {
-        li.addEventListener('mouseenter', () => showDescTooltip(li, item.desc));
+        li.addEventListener('mouseenter', () => {
+            if (descToggle?.getAttribute('aria-expanded') === 'true') return;
+            showDescTooltip(li, item.desc);
+        });
         li.addEventListener('mouseleave', hideDescTooltip);
-        li.addEventListener('focusin', () => showDescTooltip(li, item.desc));
+        li.addEventListener('focusin', event => {
+            if (event.target instanceof Element && event.target.closest('.desc-toggle')) return;
+            showDescTooltip(li, item.desc);
+        });
         li.addEventListener('focusout', hideDescTooltip);
     }
 
@@ -407,6 +574,7 @@ export async function renderDomainList(forceReload = false) {
         const visibleData = getFilteredDomainData();
         const sortedData = [...visibleData].sort(compareDomainItems);
         lastVisibleData = sortedData;
+        selectedIndex = -1;
 
         hideDescTooltip();
         domainList.innerHTML = '';

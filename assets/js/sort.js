@@ -14,7 +14,7 @@ const collator = new Intl.Collator(['zh-Hans-CN', 'zh-Hant-TW', 'ja', 'en'], {
 });
 
 export function normalizeString(value) {
-    return String(value ?? '').trim().toLowerCase();
+    return String(value ?? '').normalize('NFKC').trim().toLowerCase();
 }
 
 export function getItemEnabled(item) {
@@ -101,10 +101,15 @@ export function compareDomainItems(a, b) {
     return 0;
 }
 
-export function matchesQuery(item, query) {
-    const needle = normalizeString(query);
-    if (!needle) return true;
+export function getSearchTokens(query) {
+    return normalizeString(query).split(/\s+/).filter(Boolean);
+}
 
+export function matchesQuery(item, query) {
+    const tokens = getSearchTokens(query);
+    if (tokens.length === 0) return true;
+
+    const aliasText = Array.isArray(item.aliases) ? item.aliases.join('\n') : '';
     const haystack = [
         item.title,
         item.subtitle,
@@ -112,10 +117,11 @@ export function matchesQuery(item, query) {
         item.author,
         getAlbumValue(item),
         item.desc,
-        item.badge
+        item.badge,
+        aliasText
     ].map(normalizeString).join('\n');
 
-    return haystack.includes(needle);
+    return tokens.every(token => haystack.includes(token));
 }
 
 export function prepareDomainData(rawData) {

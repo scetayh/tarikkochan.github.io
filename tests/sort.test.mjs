@@ -110,6 +110,15 @@ test('search matches title, subtitle, domain, author, album and desc case-insens
     assert.equal(matchesQuery(prepared[0], '   '), true);
 });
 
+test('search matches aliases, multiple tokens, NFKC variants, and highlights-friendly queries', () => {
+    const item = { ...prepareDomainData(sample)[0], aliases: ['Music', '音楽'] };
+    assert.equal(matchesQuery(item, 'music'), true);
+    assert.equal(matchesQuery(item, '音楽'), true);
+    assert.equal(matchesQuery(item, 'second music'), true);
+    assert.equal(matchesQuery(item, 'second missing'), false);
+    assert.equal(matchesQuery(item, 'ｍｕｓｉｃ'), true);
+});
+
 test('search combines with filter mode', () => {
     resetState({ rawData: sample, filterMode: 'enabled', query: 'ア' });
     assert.equal(getFilteredDomainData().length, 0);

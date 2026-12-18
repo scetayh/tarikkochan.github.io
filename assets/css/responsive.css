@@ -114,6 +114,11 @@
         font-size: 0.82rem;
     }
 
+    .domain-item.is-selected,
+    .domain-item:hover {
+        transform: translateX(3px);
+    }
+
     .domain-item:hover {
         transform: translateX(3px);
     }

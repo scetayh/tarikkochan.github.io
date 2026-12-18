@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 const DATA_PATH = new URL('../assets/json/domains.json', import.meta.url);
 
 const REQUIRED_STRING_FIELDS = ['title', 'subtitle', 'domain', 'album', 'index', 'author', 'desc'];
-const ALLOWED_FIELDS = new Set([...REQUIRED_STRING_FIELDS, 'enabled', 'badge']);
+const ALLOWED_FIELDS = new Set([...REQUIRED_STRING_FIELDS, 'enabled', 'badge', 'aliases']);
 const HOSTNAME_PATTERN = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 function isNonEmptyString(value) {
@@ -73,6 +73,32 @@ function validate(rawText) {
                 errors.push(`${where}: field "badge" must be a non-empty string when present`);
             } else if (/\s{2,}/.test(item.badge) || item.badge !== item.badge.trim()) {
                 errors.push(`${where}: field "badge" contains irregular whitespace`);
+            }
+        }
+
+        if ('aliases' in item) {
+            if (!Array.isArray(item.aliases) || item.aliases.length === 0) {
+                errors.push(`${where}: field "aliases" must be a non-empty array of strings when present`);
+            } else {
+                const seenAliases = new Set();
+                item.aliases.forEach((alias, aliasIndex) => {
+                    if (!isNonEmptyString(alias)) {
+                        errors.push(`${where}: alias #${aliasIndex + 1} must be a non-empty string`);
+                        return;
+                    }
+                    if (alias !== alias.trim()) {
+                        errors.push(`${where}: alias "${alias}" has leading or trailing whitespace`);
+                    }
+                    if (/\s{2,}/.test(alias)) {
+                        errors.push(`${where}: alias "${alias}" contains repeated whitespace`);
+                    }
+                    const key = alias.toLowerCase();
+                    if (seenAliases.has(key)) {
+                        errors.push(`${where}: duplicate alias "${alias}"`);
+                    } else {
+                        seenAliases.add(key);
+                    }
+                });
             }
         }
 
