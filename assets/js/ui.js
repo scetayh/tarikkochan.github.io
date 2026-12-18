@@ -1,21 +1,114 @@
-function updateToolbarState() {
+import { DATA_URL, DEFAULT_ALBUM, DEFAULTS, BADGE_LABELS } from './config.js';
+import {
+    domainState,
+    compareValues,
+    compareDomainItems,
+    getFilteredDomainData,
+    getItemEnabled,
+    getStableTrackIndex,
+    getAlbumLocalSortValue,
+    getAlbumValue
+} from './sort.js';
+import { persistState, syncStateToUrl } from './state.js';
+
+let lastVisibleData = [];
+
+function getBadges(item, isEnabled) {
+    const badges = [];
+
+    if (item.badge) {
+        badges.push({ label: item.badge, modifier: 'is-custom' });
+    }
+
+    if (isEnabled && isCurrentHost(item.domain)) {
+        badges.push({ label: BADGE_LABELS.self, modifier: 'is-self' });
+    }
+
+    return badges;
+}
+
+function getDescTooltipElement() {
+    return document.getElementById('descTooltip');
+}
+
+function showDescTooltip(anchor, text) {
+    const tooltip = getDescTooltipElement();
+    if (!tooltip || !text) return;
+
+    tooltip.textContent = text;
+    tooltip.hidden = false;
+
+    const gap = 8;
+    const rect = anchor.getBoundingClientRect();
+    const tipRect = tooltip.getBoundingClientRect();
+    let top = rect.top - tipRect.height - gap;
+    if (top < gap) top = rect.bottom + gap;
+
+    let left = rect.left + 8;
+    const maxLeft = window.innerWidth - tipRect.width - gap;
+    if (left > maxLeft) left = maxLeft;
+    if (left < gap) left = gap;
+
+    tooltip.style.left = `${Math.round(left)}px`;
+    tooltip.style.top = `${Math.round(Math.max(gap, top))}px`;
+}
+
+function hideDescTooltip() {
+    const tooltip = getDescTooltipElement();
+    if (!tooltip || tooltip.hidden) return;
+    tooltip.hidden = true;
+}
+
+function isCurrentHost(domain) {
+    try {
+        const host = new URL(/^https?:\/\//i.test(domain) ? domain : `https://${domain}`).hostname.replace(/^www\./i, '');
+        return host === window.location.hostname.replace(/^www\./i, '');
+    } catch (error) {
+        return false;
+    }
+}
+
+function getHref(domain) {
+    return /^https?:\/\//i.test(domain) ? domain : `https://${domain}`;
+}
+
+export function updateToolbarState() {
     document.querySelectorAll('[data-sort-key]').forEach(button => {
         const isActive = button.dataset.sortKey === domainState.sortKey;
         button.classList.toggle('is-active', isActive);
+        button.setAttribute('aria-pressed', String(isActive));
     });
 
     document.querySelectorAll('[data-direction]').forEach(button => {
         const isActive = button.dataset.direction === domainState.sortDirection;
         button.classList.toggle('is-active', isActive);
+        button.setAttribute('aria-pressed', String(isActive));
     });
 
     document.querySelectorAll('[data-filter]').forEach(button => {
         const isActive = button.dataset.filter === domainState.filterMode;
         button.classList.toggle('is-active', isActive);
+        button.setAttribute('aria-pressed', String(isActive));
     });
+
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput && searchInput.value !== domainState.query) {
+        searchInput.value = domainState.query;
+    }
+
+    const clearButton = document.getElementById('searchClear');
+    if (clearButton) {
+        clearButton.hidden = !domainState.query;
+    }
 }
 
-function bindToolbarControls() {
+function commitStateChange() {
+    persistState();
+    syncStateToUrl();
+    renderDomainList();
+}
+
+export function bindToolbarControls() {
     document.querySelectorAll('[data-sort-key]').forEach(button => {
         button.addEventListener('click', () => {
             const key = button.dataset.sortKey;
@@ -25,26 +118,79 @@ function bindToolbarControls() {
                 domainState.sortKey = key;
                 domainState.sortDirection = 'asc';
             }
-            persistState();
-            renderDomainList();
+            commitStateChange();
         });
     });
 
     document.querySelectorAll('[data-direction]').forEach(button => {
         button.addEventListener('click', () => {
             domainState.sortDirection = button.dataset.direction;
-            persistState();
-            renderDomainList();
+            commitStateChange();
         });
     });
 
     document.querySelectorAll('[data-filter]').forEach(button => {
         button.addEventListener('click', () => {
             domainState.filterMode = button.dataset.filter;
-            persistState();
-            renderDomainList();
+            commitStateChange();
         });
     });
+
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            domainState.query = searchInput.value;
+            syncStateToUrl();
+            renderDomainList();
+        });
+    }
+
+    const clearButton = document.getElementById('searchClear');
+    if (clearButton) {
+        clearButton.addEventListener('click', () => {
+            domainState.query = '';
+            syncStateToUrl();
+            if (searchInput) {
+                searchInput.value = '';
+                searchInput.focus();
+            }
+            renderDomainList();
+        });
+    }
+
+    const resetButton = document.getElementById('resetButton');
+    if (resetButton) {
+        resetButton.addEventListener('click', () => {
+            domainState.sortKey = DEFAULTS.sortKey;
+            domainState.sortDirection = DEFAULTS.sortDirection;
+            domainState.filterMode = DEFAULTS.filterMode;
+            domainState.query = '';
+            commitStateChange();
+        });
+    }
+
+    const randomButton = document.getElementById('randomButton');
+    if (randomButton) {
+        randomButton.addEventListener('click', () => {
+            const candidates = lastVisibleData.filter(getItemEnabled);
+            if (candidates.length === 0) return;
+            const picked = candidates[Math.floor(Math.random() * candidates.length)];
+            window.open(getHref(picked.domain), '_blank', 'noopener,noreferrer');
+        });
+    }
+
+    document.addEventListener('keydown', event => {
+        if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+        const target = event.target;
+        const isTyping = target instanceof HTMLElement &&
+            (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        if (isTyping || !searchInput) return;
+        event.preventDefault();
+        searchInput.focus();
+    });
+
+    window.addEventListener('scroll', hideDescTooltip, true);
+    window.addEventListener('resize', hideDescTooltip);
 }
 
 function createAlbumIndexText(item, index) {
@@ -54,7 +200,23 @@ function createAlbumIndexText(item, index) {
     return `${indexFullWidth}．`;
 }
 
-function buildDomainItem(item, index, isAlbumGroupMode = false) {
+function buildBadges(badges) {
+    if (badges.length === 0) return null;
+
+    const container = document.createElement('div');
+    container.className = 'domain-badges';
+
+    badges.forEach(badge => {
+        const span = document.createElement('span');
+        span.className = `domain-badge ${badge.modifier}`;
+        span.textContent = badge.label;
+        container.appendChild(span);
+    });
+
+    return container;
+}
+
+export function buildDomainItem(item, index, isAlbumGroupMode = false) {
     const li = document.createElement('li');
     li.className = 'domain-item';
 
@@ -63,15 +225,17 @@ function buildDomainItem(item, index, isAlbumGroupMode = false) {
         li.classList.add('domain-item-disabled');
     }
 
-    const link = document.createElement('a');
+    const link = document.createElement(isEnabled ? 'a' : 'div');
     link.className = 'domain-link';
     if (isEnabled) {
-        link.href = /^https?:\/\//i.test(item.domain) ? item.domain : `https://${item.domain}`;
+        link.href = getHref(item.domain);
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
     } else {
         link.setAttribute('aria-disabled', 'true');
-        link.tabIndex = -1;
+    }
+    if (item.desc) {
+        link.setAttribute('aria-describedby', 'descTooltip');
     }
 
     const nameSpan = document.createElement('span');
@@ -85,37 +249,66 @@ function buildDomainItem(item, index, isAlbumGroupMode = false) {
     }
 
     const titleText = document.createTextNode(item.title || item.domain.toUpperCase());
-    const subtitleSpan = document.createElement('span');
-    subtitleSpan.className = 'domain-subname';
-    subtitleSpan.textContent = item.title && item.subtitle ? `　〜 ${item.subtitle}` : '';
+    nameSpan.appendChild(titleText);
 
-    nameSpan.append(titleText, subtitleSpan);
+    if (item.title && item.subtitle) {
+        const subtitleSpan = document.createElement('span');
+        subtitleSpan.className = 'domain-subname';
+        subtitleSpan.textContent = `　〜 ${item.subtitle}`;
+        nameSpan.appendChild(subtitleSpan);
+    }
 
     const urlSpan = document.createElement('span');
     urlSpan.className = 'domain-url';
     urlSpan.textContent = item.domain || '';
+    if (isEnabled) {
+        const arrow = document.createElement('span');
+        arrow.className = 'domain-external';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = '↗';
+        const srText = document.createElement('span');
+        srText.className = 'sr-only';
+        srText.textContent = '（另開新視窗）';
+        urlSpan.append(' ', arrow, srText);
+    }
 
     link.append(nameSpan, urlSpan);
+    li.appendChild(link);
+
+    const badges = getBadges(item, isEnabled);
+    const meta = document.createElement('div');
+    meta.className = 'domain-meta';
+
+    const badgeContainer = buildBadges(badges);
+    if (badgeContainer) meta.appendChild(badgeContainer);
 
     if (!isAlbumGroupMode) {
         const albumIndex = document.createElement('div');
         albumIndex.className = 'domain-album-index';
-        const albumName = item.album || '幻想界域伝說　～ Gateway to the Wandering Tales.';
-        albumIndex.textContent = `${item.author || ''}『${albumName}』 ${createAlbumIndexText(item, index)}`;
-        li.append(link, albumIndex);
-    } else {
-        li.appendChild(link);
+        albumIndex.textContent = `${item.author || ''}『${getAlbumValue(item)}』 ${createAlbumIndexText(item, index)}`;
+        meta.appendChild(albumIndex);
+    }
+
+    if (meta.childElementCount > 0) {
+        li.appendChild(meta);
+    }
+
+    if (item.desc) {
+        li.addEventListener('mouseenter', () => showDescTooltip(li, item.desc));
+        li.addEventListener('mouseleave', hideDescTooltip);
+        li.addEventListener('focusin', () => showDescTooltip(li, item.desc));
+        li.addEventListener('focusout', hideDescTooltip);
     }
 
     return li;
 }
 
-function renderAlbumGroups(sortedData) {
+export function renderAlbumGroups(sortedData) {
     const fragment = document.createDocumentFragment();
     const groups = new Map();
 
     sortedData.forEach(item => {
-        const albumName = item.album || '幻想界域伝說　～ Gateway to the Wandering Tales.';
+        const albumName = item.album || DEFAULT_ALBUM;
         if (!groups.has(albumName)) {
             groups.set(albumName, []);
         }
@@ -123,21 +316,19 @@ function renderAlbumGroups(sortedData) {
     });
 
     groups.forEach((items, albumName) => {
-        const orderedItems = [...items].sort((a, b) => compareValues(
-            getAlbumLocalSortValue(a),
-            getAlbumLocalSortValue(b),
-            domainState.sortDirection
-        ));
+        const orderedItems = [...items].sort((a, b) =>
+            compareValues(getAlbumLocalSortValue(a), getAlbumLocalSortValue(b), 'asc')
+        );
         const allDisabled = orderedItems.length > 0 && orderedItems.every(item => !getItemEnabled(item));
         const albumAuthor = orderedItems.find(item => item.author)?.author || '';
 
-        const group = document.createElement('div');
+        const group = document.createElement('li');
         group.className = 'album-group';
         if (allDisabled) {
             group.classList.add('is-dimmed');
         }
 
-        const header = document.createElement('div');
+        const header = document.createElement('h2');
         header.className = 'album-group-header';
         header.textContent = albumAuthor ? `${albumAuthor}『${albumName}』` : `『${albumName}』`;
         group.appendChild(header);
@@ -157,23 +348,75 @@ function renderAlbumGroups(sortedData) {
     return fragment;
 }
 
-async function renderDomainList() {
-    try {
-        if (domainState.rawData.length === 0) {
-            const response = await fetch('./assets/json/domains.json');
-            if (!response.ok) throw new Error('Network response was not ok');
-            domainState.rawData = await response.json();
-        }
+function renderErrorState(domainList, message) {
+    domainList.innerHTML = '';
+    const li = document.createElement('li');
+    li.className = 'loading';
 
-        const domainList = document.getElementById('domainList');
-        if (!domainList) return;
+    const text = document.createElement('span');
+    text.textContent = message;
+
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'inline-retry-button';
+    retry.textContent = '重試';
+    retry.addEventListener('click', () => {
+        renderDomainList(true);
+    });
+
+    li.append(text, ' ', retry);
+    domainList.appendChild(li);
+}
+
+function updateResultCount(visibleData) {
+    const countEl = document.getElementById('resultCount');
+    if (!countEl) return;
+
+    const enabledCount = domainState.rawData.filter(getItemEnabled).length;
+    const disabledCount = domainState.rawData.length - enabledCount;
+    countEl.textContent = `現存 ${enabledCount} ・ 廃遺 ${disabledCount} ・ 表示 ${visibleData.length}`;
+}
+
+function updateRandomButton() {
+    const randomButton = document.getElementById('randomButton');
+    if (!randomButton) return;
+
+    const candidates = lastVisibleData.filter(getItemEnabled);
+    randomButton.disabled = candidates.length === 0;
+    randomButton.title = candidates.length === 0
+        ? '目前顯示範圍內沒有可巡遊的界域'
+        : `從目前顯示的 ${candidates.length} 個現存界域中隨機開啟一處`;
+}
+
+export async function renderDomainList(forceReload = false) {
+    const domainList = document.getElementById('domainList');
+    if (!domainList) return;
+
+    try {
+        if (forceReload || domainState.rawData.length === 0) {
+            if (forceReload && domainState.rawData.length === 0) {
+                domainList.innerHTML = '<li class="loading">少女祈祷中…</li>';
+            }
+            const response = await fetch(DATA_URL);
+            if (!response.ok) throw new Error(`Network response was not ok (${response.status})`);
+            const data = await response.json();
+            if (!Array.isArray(data)) throw new Error('Domain data is not an array');
+            domainState.rawData = data;
+        }
 
         const visibleData = getFilteredDomainData();
         const sortedData = [...visibleData].sort(compareDomainItems);
+        lastVisibleData = sortedData;
 
+        hideDescTooltip();
         domainList.innerHTML = '';
 
-        if (domainState.sortKey === 'album') {
+        if (sortedData.length === 0) {
+            const empty = document.createElement('li');
+            empty.className = 'empty-state';
+            empty.textContent = '此間未見相符之界域。請更換檢索條件，或按「重置」回到全覧。';
+            domainList.appendChild(empty);
+        } else if (domainState.sortKey === 'album') {
             domainList.appendChild(renderAlbumGroups(sortedData));
         } else {
             sortedData.forEach(item => {
@@ -184,106 +427,15 @@ async function renderDomainList() {
         }
 
         updateToolbarState();
+        updateResultCount(visibleData);
+        updateRandomButton();
     } catch (error) {
-        const domainList = document.getElementById('domainList');
-        if (domainList) {
-            domainList.innerHTML = '<li class="loading">加载域名列表失败</li>';
-        }
         console.error('Error loading domain data:', error);
+        renderErrorState(domainList, '載入界域目録失敗。');
+        const countEl = document.getElementById('resultCount');
+        if (countEl) countEl.textContent = '';
+        lastVisibleData = [];
+        updateRandomButton();
+        updateToolbarState();
     }
 }
-
-async function getLastCommitTime(owner, repo) {
-    const url = `https://api.github.com/repos/${owner}/${repo}/commits`;
-    try {
-        const response = await fetch(url);
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        const commits = await response.json();
-        if (commits.length === 0) {
-            return null;
-        }
-        return commits[0].commit.author.date;
-    } catch (error) {
-        console.error('Error getting commit time:', error);
-        return null;
-    }
-}
-
-const TAISUI_YEAR_NAME = {
-    2025: '強圉執徐',
-    2026: '柔兆敦牂',
-    2027: '著雍攝提格',
-    2028: '玄黓敦牂',
-    2029: '屠維上章'
-};
-
-const CHINESE_NUMERALS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-
-function toChineseDay(value) {
-    const n = Number(value);
-    if (Number.isNaN(n) || n < 1 || n > 31) {
-        return String(value ?? '');
-    }
-
-    const tens = Math.floor(n / 10);
-    const units = n % 10;
-
-    const tensText = tens === 0 ? '' : (tens === 1 ? '十' : `${CHINESE_NUMERALS[tens]}十`);
-    const unitsText = units === 0 ? '' : CHINESE_NUMERALS[units];
-    return `${tensText}${unitsText}`;
-}
-
-function getTaisuiYearName(date) {
-    const year = date.getFullYear();
-    return TAISUI_YEAR_NAME[year] || `${year}`;
-}
-
-function getLunarMonthDay(date) {
-    const lunarFormatter = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
-        month: 'long',
-        day: 'numeric'
-    });
-
-    const parts = lunarFormatter.formatToParts(date);
-    const month = parts.find(part => part.type === 'month')?.value || '';
-    const day = parts.find(part => part.type === 'day')?.value || '';
-
-    return `${month}${toChineseDay(day)}`;
-}
-
-function formatDate(date) {
-    const year = date.getFullYear();
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    const seconds = String(date.getSeconds()).padStart(2, '0');
-    const taisuiYear = getTaisuiYearName(date);
-    const lunarMonthDay = getLunarMonthDay(date);
-
-    return `${taisuiYear}年${lunarMonthDay}／${year} 年 ${month} 月 ${day} 日 ${hours}:${minutes}:${seconds}`;
-}
-
-async function updateLastCommitTime() {
-    const paragraph = document.getElementById('last-commit');
-    try {
-        const isoDate = await getLastCommitTime('scetayh', 'tarikkochan.github.io');
-        if (!isoDate) {
-            paragraph.textContent = '本頁最終更新　時日未詳';
-            return;
-        }
-        const dateObj = new Date(isoDate);
-        const formatted = formatDate(dateObj);
-        paragraph.textContent = `本頁最終更新　${formatted}`;
-    } catch (error) {
-        paragraph.textContent = '本頁最終更新　時日未詳';
-    }
-}
-
-loadPersistedState();
-bindToolbarControls();
-updateToolbarState();
-renderDomainList();
-updateLastCommitTime();

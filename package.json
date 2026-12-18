@@ -1,4 +1,21 @@
 {
+	"name": "tarikkochan-github-io",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"description": "幻想界域巡錄 ～ Compendium of Tarikko's Realms",
+	"scripts": {
+		"start": "http-server . -p 8080 -c-1",
+		"test": "node --test",
+		"validate": "node scripts/validate-data.mjs",
+		"check": "node scripts/validate-data.mjs && node --test",
+		"build:font": "node scripts/build-font.mjs",
+		"update:meta": "node scripts/update-meta.mjs",
+		"check:links": "node scripts/check-links.mjs"
+	},
+	"engines": {
+		"node": ">=20"
+	},
 	"dependencies": {
 		"http-server": "^14.1.1"
 	}

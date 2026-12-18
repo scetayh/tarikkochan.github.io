@@ -5,7 +5,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>幻想界域巡錄　～ Compendium of Tarikko's Realms | tarikkochan.top</title>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&display=swap" rel="stylesheet">
+    <meta name="description" content="幻想界域巡錄 ～ Compendium of Tarikko's Realms：收錄 tarikko、scetayh 與友人的個人網站、部落格、相簿與各類界域入口。">
+    <meta name="theme-color" content="#2b1549">
+    <meta name="robots" content="index, follow">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <link rel="canonical" href="https://tarikkochan.top/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="幻想界域巡錄">
+    <meta property="og:title" content="幻想界域巡錄　～ Compendium of Tarikko's Realms">
+    <meta property="og:description" content="收錄 tarikko、scetayh 與友人的個人網站、部落格、相簿與各類界域入口。">
+    <meta property="og:url" content="https://tarikkochan.top/">
+    <meta property="og:image" content="https://tarikkochan.top/assets/images/bg.jpeg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="幻想界域巡錄　～ Compendium of Tarikko's Realms">
+    <meta name="twitter:description" content="收錄 tarikko、scetayh 與友人的個人網站、部落格、相簿與各類界域入口。">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'self'; form-action 'none'; object-src 'none'">
+    <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
+    <link rel="preload" href="assets/fonts/noto-serif-sc.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="assets/css/fonts.css">
     <link rel="stylesheet" href="assets/css/base.css">
     <link rel="stylesheet" href="assets/css/toolbar.css">
     <link rel="stylesheet" href="assets/css/list.css">
@@ -15,61 +32,81 @@
 <body>
     <div class="container">
         <header class="main-title">
-            <div class="title">幻想界域巡錄</div>
-            <div class="subtitle">～ Compendium of Tarikko's Realms</div>
+            <h1 class="title">幻想界域巡錄</h1>
+            <p class="subtitle">～ Compendium of Tarikko's Realms</p>
         </header>
 
         <main class="main-layout">
-            <div class="domain-toolbar">
+            <section class="domain-toolbar" aria-label="目録操作">
+                <div class="toolbar-row toolbar-row-search">
+                    <label class="toolbar-label" for="searchInput">検索 †</label>
+                    <div class="search-field">
+                        <input id="searchInput" class="search-input" type="search" placeholder="題銘・副銘・域名・作者・備考…" autocomplete="off" spellcheck="false" aria-describedby="searchHint">
+                        <button type="button" id="searchClear" class="search-clear-button" aria-label="清除檢索" hidden>×</button>
+                    </div>
+                    <span id="searchHint" class="search-hint">按 / 聚焦</span>
+                </div>
+
                 <div class="toolbar-row">
-                    <span class="toolbar-label">排序 †</span>
-                    <div class="toolbar-group">
-                        <button class="toolbar-button" type="button" data-sort-key="album">篇録</button>
-                        <button class="toolbar-button is-active" type="button" data-sort-key="original">元順</button>
-                        <button class="toolbar-button" type="button" data-sort-key="title">題銘</button>
-                        <button class="toolbar-button" type="button" data-sort-key="subtitle">副銘</button>
-                        <button class="toolbar-button" type="button" data-sort-key="domain">響源</button>
-                        <button class="toolbar-button" type="button" data-sort-key="enabled">廃項居末</button>
+                    <span class="toolbar-label" id="sortLabel">排序 †</span>
+                    <div class="toolbar-group" role="group" aria-labelledby="sortLabel">
+                        <button class="toolbar-button" type="button" data-sort-key="album" aria-pressed="false" title="按篇録（專輯）分組">篇録</button>
+                        <button class="toolbar-button is-active" type="button" data-sort-key="original" aria-pressed="true" title="按収録順序">元順</button>
+                        <button class="toolbar-button" type="button" data-sort-key="title" aria-pressed="false" title="按題銘（標題）">題銘</button>
+                        <button class="toolbar-button" type="button" data-sort-key="subtitle" aria-pressed="false" title="按副銘（副標題）">副銘</button>
+                        <button class="toolbar-button" type="button" data-sort-key="domain" aria-pressed="false" title="按響源（域名）">響源</button>
+                        <button class="toolbar-button" type="button" data-sort-key="enabled" aria-pressed="false" title="現存在前，廃項居末">廃項居末</button>
                     </div>
                 </div>
 
                 <div class="toolbar-row">
-                    <span class="toolbar-label">順番 †</span>
-                    <div class="toolbar-group">
-                        <button class="toolbar-button is-active" type="button" data-direction="asc">昇順</button>
-                        <button class="toolbar-button" type="button" data-direction="desc">降順</button>
+                    <span class="toolbar-label" id="directionLabel">順番 †</span>
+                    <div class="toolbar-group" role="group" aria-labelledby="directionLabel">
+                        <button class="toolbar-button is-active" type="button" data-direction="asc" aria-pressed="true" title="昇順：由小至大">昇順</button>
+                        <button class="toolbar-button" type="button" data-direction="desc" aria-pressed="false" title="降順：由大至小">降順</button>
                     </div>
                 </div>
 
                 <div class="toolbar-row">
-                    <span class="toolbar-label">表示 †</span>
-                    <div class="toolbar-group">
-                        <button class="toolbar-button is-active" type="button" data-filter="all">全覧</button>
-                        <button class="toolbar-button" type="button" data-filter="enabled">現存</button>
-                        <button class="toolbar-button" type="button" data-filter="disabled">廃遺</button>
+                    <span class="toolbar-label" id="filterLabel">表示 †</span>
+                    <div class="toolbar-group" role="group" aria-labelledby="filterLabel">
+                        <button class="toolbar-button is-active" type="button" data-filter="all" aria-pressed="true" title="顯示全部界域">全覧</button>
+                        <button class="toolbar-button" type="button" data-filter="enabled" aria-pressed="false" title="僅顯示現存界域">現存</button>
+                        <button class="toolbar-button" type="button" data-filter="disabled" aria-pressed="false" title="僅顯示廃遺界域">廃遺</button>
                     </div>
                 </div>
-            </div>
+
+                <div class="toolbar-footer">
+                    <p id="resultCount" class="result-count" aria-live="polite"></p>
+                    <div class="toolbar-actions">
+                        <button id="randomButton" class="action-button" type="button" title="從目前顯示的現存界域中隨機開啟一處">隨機巡遊</button>
+                        <button id="resetButton" class="action-button action-button-subtle" type="button" title="重置排序、表示與檢索條件">重置</button>
+                    </div>
+                </div>
+            </section>
 
             <div class="navigation-container">
+                <noscript>
+                    <p class="noscript-note">本頁需要 JavaScript 才能顯示界域目録，請啟用 JavaScript 後重新載入。</p>
+                </noscript>
                 <div class="domain-list-panel" id="domainListPanel">
                     <ul class="domain-list" id="domainList">
                         <li class="loading">少女祈祷中…</li>
                     </ul>
                 </div>
             </div>
-
-            <div class="footer">
-                <p><b>幻想界域巡錄 ～ 此間一切非真有之物</b></p>
-                <p><b>tarikkochan.top © 2025 - 2026 by Ryū Shi-Ō<small> (地殻ムーブメント·紫央結社 / LetzuasTech)</small></b></p>
-                <br/>
-                <p id="last-commit">本頁最終更新　時日未詳</p>
-            </div>
         </main>
+
+        <footer class="footer">
+            <p><b>幻想界域巡錄 ～ 此間一切非真有之物</b></p>
+            <p><b>tarikkochan.top © 2025 - 2026 by Ryū Shi-Ō<small> (地殻ムーブメント·紫央結社 / LetzuasTech)</small></b></p>
+            <p id="last-commit">本頁最終更新　時日未詳</p>
+        </footer>
     </div>
 
-    <script src="assets/js/state.js" defer></script>
-    <script src="assets/js/ui.js" defer></script>
+    <div id="descTooltip" class="desc-tooltip" role="tooltip" hidden></div>
+
+    <script type="module" src="assets/js/main.js"></script>
 </body>
 
 </html>
