@@ -455,5 +455,25 @@
         "author": "",
         "enabled": false,
         "desc": "2026年12月4日"
+    },
+    {
+        "title": "地殻くじやまニュースレター",
+        "subtitle": "Chikaku Kujiyama Newsletter",
+        "domain": "kujiyama.tarikkochan.top",
+        "album": "",
+        "index": "",
+        "author": "",
+        "enabled": true,
+        "desc": "2026年12月21日上线，次日内测"
+    },
+    {
+        "title": "九寺山通行証",
+        "subtitle": "Living Buddha's Key",
+        "domain": "auth.tarikkochan.top",
+        "album": "",
+        "index": "",
+        "author": "",
+        "enabled": true,
+        "desc": "2026年12月22日随KJYM内测而上线"
     }
 ]
